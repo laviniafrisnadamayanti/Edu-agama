@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flappy Bird</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        canvas {
+            border: 2px solid #fff;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            background-color: #70c5ce;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="birdCanvas" width="320" height="480"></canvas>
+
+<script>
+const canvas = document.getElementById("birdCanvas");
+const ctx = canvas.getContext("2d");
+
+// Variable Permainan
+let frames = 0;
+let score = 0;
+let highScore = 0;
+let gameState = "START"; // START, PLAYING, GAMEOVER
+
+// Burung
+const bird = {
+    x: 50,
+    y: 150,
+    w: 20,
+    h: 20,
+    gravity: 0.25,
+    jump: 4.6,
+    velocity: 0,
+    
+    draw() {
+        ctx.fillStyle = "#FFD700";
+        ctx.beginPath();
+        ctx.arc(this.x + this.w/2, this.y + this.h/2, this.w/2, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Mata
+        ctx.fillStyle = "#FFF";
+        ctx.beginPath();
+        ctx.arc(this.x + 14, this.y + 6, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#000";
+        ctx.beginPath();
+        ctx.arc(this.x + 15, this.y + 6, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Paruh
+        ctx.fillStyle = "#FF4500";
+        ctx.beginPath();
+        ctx.fillRect(this.x + 16, this.y + 10, 8, 5);
+    },
+    
+    flap() {
+        this.velocity = -this.jump;
+    },
+    
+    update() {
+        this.velocity += this.gravity;
+        this.y += this.velocity;
+
+        // Cek tabrakan tanah
+        if (this.y + this.h >= canvas.height - 50) {
+            this.y = canvas.height - 50 - this.h;
+            gameOver();
+        }
+
+        // Cek batas atas
+        if (this.y <= 0) {
+            this.y = 0;
+            this.velocity = 0;
+        }
+    },
+    
+    reset() {
+        this.y = 150;
+        this.velocity = 0;
+    }
+};
+
+// Pipa
+const pipes = {
+    position: [],
+    top: { sX: 56, sY: 323 },
+    bottom: { sX: 84, sY: 323 },
+    w: 50,
+    gap: 120,
+    maxYPos: -150,
+    dx: 2,
+
+    draw() {
+        for (let i = 0; i < this.position.length; i++) {
+            let p = this.position[i];
+            let topYPos = p.y;
+            let bottomYPos = p.y + this.gap + 300;
+
+            // Pipa Atas
+            ctx.fillStyle = "#2e8b57";
+            ctx.fillRect(p.x, topYPos, this.w, 300);
+            ctx.fillStyle = "#1e5b37";
+            ctx.fillRect(p.x - 2, topYPos + 300 - 20, this.w + 4, 20);
+
+            // Pipa Bawah
+            ctx.fillStyle = "#2e8b57";
+            ctx.fillRect(p.x, p.y + this.gap + 300, this.w, 300);
+            ctx.fillStyle = "#1e5b37";
+            ctx.fillRect(p.x - 2, p.y + this.gap + 300, this.w + 4, 20);
+        }
+    },
+
+    update() {
+        if (gameState !== "PLAYING") return;
+
+        // Tambah pipa baru setiap 100 frame
+        if (frames % 100 === 0) {
+            this.position.push({
+                x: canvas.width,
+                y: Math.floor(Math.random() * (this.maxYPos - (-280) + 1)) + (-280)
+            });
+        }
+
+        for (let i = 0; i < this.position.length; i++) {
+            let p = this.position[i];
+            p.x -= this.dx;
+
+            // Deteksi Tabrakan Pipa
+            let bottomPipeY = p.y + 300 + this.gap;
+            
+            // Tabrakan Pipa Atas
+            if (bird.x + bird.w > p.x && bird.x < p.x + this.w && bird.y < p.y + 300) {
+                gameOver();
+            }
+            // Tabrakan Pipa Bawah
+            if (bird.x + bird.w > p.x && bird.x < p.x + this.w && bird.y + bird.h > bottomPipeY) {
+                gameOver();
+            }
+
+            // Lewati Pipa (Dapat Skor)
+            if (p.x + this.w < bird.x && !p.passed) {
+                score++;
+                p.passed = true;
+            }
+
+            // Hapus pipa yang keluar layar
+            if (p.x + this.w < 0) {
+                this.position.shift();
+            }
+        }
+    },
+
+    reset() {
+        this.position = [];
+    }
+};
+
+// Tanah
+const fg = {
+    h: 50,
+    draw() {
+        ctx.fillStyle = "#ded895";
+        ctx.fillRect(0, canvas.height - this.h, canvas.width, this.h);
+        ctx.fillStyle = "#73bf2e";
+        ctx.fillRect(0, canvas.height - this.h, canvas.width, 10);
+    }
+};
+
+// Kontrol
+window.addEventListener("keydown", function(e) {
+    if (e.code === "Space") {
+        handleAction();
+    }
+});
+
+canvas.addEventListener("click", function() {
+    handleAction();
+});
+
+function handleAction() {
+    if (gameState === "START") {
+        gameState = "PLAYING";
+        bird.flap();
+    } else if (gameState === "PLAYING") {
+        bird.flap();
+    } else if (gameState === "GAMEOVER") {
+        pipes.reset();
+        bird.reset();
+        score = 0;
+        gameState = "PLAYING";
+    }
+}
+
+function gameOver() {
+    if (score > highScore) {
+        highScore = score;
+    }
+    gameState = "GAMEOVER";
+}
+
+// UI / Teks
+function drawUI() {
+    ctx.fillStyle = "#FFF";
+    ctx.strokeStyle = "#000";
+    
+    if (gameState === "START") {
+        ctx.font = "20px Arial";
+        ctx.fillText("Klik / Spasi untuk Mulai", 50, 240);
+    } else if (gameState === "PLAYING") {
+        ctx.font = "30px Arial";
+        ctx.fillText(score, canvas.width / 2 - 10, 50);
+    } else if (gameState === "GAMEOVER") {
+        ctx.font = "30px Arial";
+        ctx.fillText("GAME OVER", 70, 180);
+        
+        ctx.font = "20px Arial";
+        ctx.fillText("Skor: " + score, 120, 230);
+        ctx.fillText("Skor Tertinggi: " + highScore, 90, 260);
+        
+        ctx.font = "16px Arial";
+        ctx.fillText("Klik / Spasi untuk Main Lagi", 65, 310);
+    }
+}
+
+// Loop Utama Game
+function loop() {
+    // Clear Screen
+    ctx.fillStyle = "#70c5ce";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Update & Draw
+    pipes.draw();
+    pipes.update();
+    
+    fg.draw();
+    
+    bird.draw();
+    if (gameState === "PLAYING") {
+        bird.update();
+    }
+    
+    drawUI();
+
+    frames++;
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
